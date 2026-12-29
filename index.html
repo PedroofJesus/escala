@@ -35,20 +35,25 @@ async function carregar(){
 }
 async function chamar(corpo){
   const r=await fetch(CONFIG.url+'/functions/v1/avisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});
-  if(!r.ok) throw 0;
+  if(!r.ok) throw 'O servidor recusou o envio (erro '+r.status+'). Avise a responsável.';
 }
 async function inscricao(){
   if(!('PushManager' in window)) throw 'No iPhone, adicione à Tela de Início e abra pelo ícone.';
-  if(await Notification.requestPermission()!=='granted') throw 'Permita as notificações nas configurações do celular.';
+  if(await Notification.requestPermission()!=='granted') throw 'Os avisos estão bloqueados. Toque no cadeado (ou ícone) ao lado do endereço, abra Permissões, Notificações e escolha Permitir. Se não achar, peça ajuda à responsável.';
   const reg=await navigator.serviceWorker.ready;
-  return await reg.pushManager.getSubscription() ||
-    reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:CONFIG.vapid});
+  let s=await reg.pushManager.getSubscription();
+  // Se as chaves mudaram, descarta a inscrição antiga
+  if(s){
+    const antiga=btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+    if(antiga!==CONFIG.vapid){await s.unsubscribe(); s=null}
+  }
+  return s || reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:CONFIG.vapid});
 }
 async function acao(tipo,ok){
   if(!$('nome').value){$('msg').textContent='Escolha seu nome primeiro.';return}
   $('msg').textContent='Aguarde...';
   try{const sub=await inscricao(); await chamar({acao:tipo,nome:$('nome').value,sub}); $('msg').textContent=ok}
-  catch(e){$('msg').textContent=typeof e==='string'?e:'Não deu certo. Confira a internet e tente de novo.'}
+  catch(e){$('msg').textContent=typeof e==='string'?e:'Não deu certo: '+(e&&e.message||'sem conexão')+'. Mostre esta tela à responsável.'}
 }
 $('nome').onchange=mostrar;
 $('ativar').onclick=()=>acao('inscrever','Avisos ativados.');
