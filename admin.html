@@ -1,0 +1,31 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Lançar escala</title>
+<link rel="stylesheet" href="estilo.css"></head><body>
+<h1>Lançar escala</h1>
+<input id="email" type="email" placeholder="Seu e-mail">
+<input id="senha" type="password" placeholder="Senha">
+<p>Uma data por linha: data; meia hora; culto</p>
+<textarea id="t" rows="14" placeholder="02/02/2027; Daiene; Livia"></textarea>
+<button id="salvar">Salvar escala</button>
+<p id="msg" role="status"></p>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('salvar').onclick=async()=>{
+  try{
+    const linhas=$('t').value.split('\n').filter(l=>l.trim()).map(l=>{
+      const p=l.split(/[;\t]/).map(x=>x.trim());
+      const m=p[0].match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if(!m||!p[1]||!p[2]) throw 'Linha com erro: '+l;
+      return {data:`${m[3]}-${m[2]}-${m[1]}`,meia_hora:p[1],culto:p[2]};
+    });
+    if(!linhas.length) throw 'Digite pelo menos uma data.';
+    const a=await fetch(CONFIG.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:CONFIG.chave,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
+    if(!a.ok) throw 'E-mail ou senha incorretos.';
+    const {access_token}=await a.json();
+    const r=await fetch(CONFIG.url+'/rest/v1/escala',{method:'POST',headers:{apikey:CONFIG.chave,Authorization:'Bearer '+access_token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},body:JSON.stringify(linhas)});
+    if(!r.ok) throw 'Não salvou. Confira o e-mail liberado no banco.';
+    $('msg').textContent=linhas.length+' datas salvas.';
+  }catch(e){$('msg').textContent=typeof e==='string'?e:'Sem conexão.'}
+};
+</script></body></html>

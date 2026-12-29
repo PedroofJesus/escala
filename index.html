@@ -1,0 +1,58 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escala das Organistas</title><link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone.png"><link rel="stylesheet" href="estilo.css"></head><body>
+<h1>Escala das Organistas</h1>
+<label for="nome">Quem é você?</label><select id="nome"></select>
+<button id="ativar">Ativar meus avisos</button>
+<button id="testar">Testar aviso</button>
+<p id="msg" role="status"></p><ul id="lista"></ul>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const h={apikey:CONFIG.chave};
+let escala=[];
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+function mostrar(){
+  const n=$('nome').value; localStorage.setItem('nome',n);
+  const hoje=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+  const meus=escala.filter(e=>e.data>=hoje&&(e.meia_hora===n||e.culto===n));
+  $('lista').replaceChildren(...meus.map(e=>{
+    const li=document.createElement('li');
+    const d=new Date(e.data+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'});
+    li.textContent=d+': '+(e.meia_hora===n?'meia hora':'culto');
+    return li;
+  }));
+}
+async function carregar(){
+  const r=await fetch(CONFIG.url+'/rest/v1/escala?select=*&order=data',{headers:h});
+  if(!r.ok) throw 0;
+  escala=await r.json();
+  const nomes=[...new Set(escala.flatMap(e=>[e.meia_hora,e.culto]))].sort();
+  $('nome').replaceChildren(new Option('Escolha seu nome',''),...nomes.map(n=>new Option(n)));
+  const salvo=localStorage.getItem('nome'); if(nomes.includes(salvo)) $('nome').value=salvo;
+  mostrar();
+}
+async function chamar(corpo){
+  const r=await fetch(CONFIG.url+'/functions/v1/avisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+  if(!r.ok) throw 0;
+}
+async function inscricao(){
+  if(!('PushManager' in window)) throw 'No iPhone, adicione à Tela de Início e abra pelo ícone.';
+  if(await Notification.requestPermission()!=='granted') throw 'Permita as notificações nas configurações do celular.';
+  const reg=await navigator.serviceWorker.ready;
+  return await reg.pushManager.getSubscription() ||
+    reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:CONFIG.vapid});
+}
+async function acao(tipo,ok){
+  if(!$('nome').value){$('msg').textContent='Escolha seu nome primeiro.';return}
+  $('msg').textContent='Aguarde...';
+  try{const sub=await inscricao(); await chamar({acao:tipo,nome:$('nome').value,sub}); $('msg').textContent=ok}
+  catch(e){$('msg').textContent=typeof e==='string'?e:'Não deu certo. Confira a internet e tente de novo.'}
+}
+$('nome').onchange=mostrar;
+$('ativar').onclick=()=>acao('inscrever','Avisos ativados.');
+$('testar').onclick=()=>acao('testar','Aviso enviado. Deve chegar em instantes.');
+if(/WhatsApp|Instagram|; wv\)/.test(navigator.userAgent)) $('msg').textContent='Abra este link no Chrome ou no Safari.';
+carregar().catch(()=>$('msg').textContent='Não foi possível carregar a escala.');
+</script></body></html>
